@@ -53,13 +53,30 @@ class AnalysisQueue:
     def on_progress(self, hook: ProgressCallback) -> None:
         self._progress_hooks.append(hook)
 
+    def _ensure_worker(self) -> None:
+        if not self._worker.is_alive():
+            self._worker = threading.Thread(
+                target=self._worker_loop,
+                name="ris-worker",
+                daemon=True,
+            )
+            self._worker.start()
+
     def enqueue(self, url: str, user_id: int) -> Job:
+        self._ensure_worker()
         job = Job(id=str(uuid.uuid4()), url=url, user_id=user_id)
+
         with self._cv:
             self._jobs[job.id] = job
             self._queue.append(job.id)
             self._cv.notify()
-        self._emit(job.id, "queued", "Job accepted — waiting for a worker slot.", None)
+
+        self._emit(
+            job.id,
+            "queued",
+            "Job accepted — waiting for a worker slot.",
+            None,
+        )
         return job
 
     def get(self, job_id: str) -> Optional[Job]:
