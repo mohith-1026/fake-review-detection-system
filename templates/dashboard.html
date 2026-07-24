@@ -1,0 +1,742 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="dash-hero">
+  <div class="dash-hero-brand">
+    <img src="{{ url_for('static', filename='logo.svg') }}" alt="" class="dash-hero-logo" />
+    <div>
+      <span class="brand-label">Detection</span>
+      <h1 class="dash-hero-title">Fake Review Detection</h1>
+      <p class="dash-hero-sub">Paste a shopping URL — async scrape, ML authenticity scoring, live progress.</p>
+    </div>
+  </div>
+  <div class="dash-hero-meta">
+    <span class="badge badge-accent">{{ cache_backend|default('memory') }} cache</span>
+    <span class="badge badge-neutral">{{ stats.scan_count if stats else 0 }} scans</span>
+    <span class="badge badge-neutral">threshold {{ user_settings.risk_threshold if user_settings else 35 }}%</span>
+  </div>
+</div>
+
+<form id="review-form" autocomplete="off">
+  <div class="command-bar" id="command-bar">
+    <span class="command-icon">
+      <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+    </span>
+    <input id="url" name="url" type="url" class="command-input"
+           placeholder="https://amazon.com/…  or Flipkart / Myntra / eBay product URL" required />
+    <button type="button" class="command-btn-ghost" id="watch-btn" title="Save to watchlist">Watch</button>
+    <button type="submit" class="command-btn" id="analyze-btn">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span id="btn-label">Analyze</span>
+    </button>
+  </div>
+  <div class="status-row">
+    <span class="status-pill" id="status-pill" style="display:none"></span>
+    <div class="quick-actions" id="result-actions" hidden>
+      <button type="button" class="chip-btn" id="copy-report-btn">Copy JSON</button>
+      <button type="button" class="chip-btn" id="copy-url-btn">Copy URL</button>
+      <a class="chip-btn" id="compare-link" href="{{ url_for('compare') }}">Compare</a>
+    </div>
+  </div>
+</form>
+
+{% if reports %}
+<div class="recent-strip">
+  <span class="label">Recent scans</span>
+  <div class="recent-chips">
+    {% for r in reports[:6] %}
+    <button type="button" class="recent-chip" data-url="{{ r.url }}" title="{{ r.product_name or r.url }}">
+      <span class="status-dot {% if (r.risk_score or 0) >= 60 %}dot-red{% elif (r.risk_score or 0) >= 35 %}dot-yellow{% else %}dot-green{% endif %}"></span>
+      {{ (r.product_name or r.platform or 'Scan')[:28] }}{% if (r.product_name or '')|length > 28 %}…{% endif %}
+    </button>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="workspace-stats">
+  <div class="ws-stat"><span class="ws-stat-val" id="ws-scans">{{ stats.scan_count if stats else 0 }}</span><span class="ws-stat-label">Lifetime scans</span></div>
+  <div class="ws-stat"><span class="ws-stat-val" id="ws-fake">{{ stats.fake_total if stats else 0 }}</span><span class="ws-stat-label">Fake found</span></div>
+  <div class="ws-stat"><span class="ws-stat-val" id="ws-real">{{ stats.real_total if stats else 0 }}</span><span class="ws-stat-label">Real found</span></div>
+  <div class="ws-stat"><span class="ws-stat-val" id="ws-risk">{{ stats.avg_risk if stats else 0 }}%</span><span class="ws-stat-label">Avg risk</span></div>
+</div>
+
+<div class="verdict-banner" id="verdict-banner" hidden>
+  <div class="verdict-banner-text">
+    <strong id="verdict-headline">—</strong>
+    <span id="verdict-detail" class="muted"></span>
+  </div>
+  <span class="badge" id="verdict-banner-badge">—</span>
+</div>
+
+<div class="metrics-grid">
+  <div class="metric-card risk-metric" id="risk-card" data-state="idle">
+    <div class="metric-label" style="text-align:center;">Risk Score</div>
+    <div class="risk-state risk-idle" id="risk-idle">
+      <div class="risk-idle-mark">—</div>
+      <div class="ring-sub">idle · awaiting scan</div>
+    </div>
+    <div class="risk-state risk-analyzing" id="risk-analyzing" hidden>
+      <div class="analyzing-spinner" aria-hidden="true"></div>
+      <div class="ring-sub">analyzing…</div>
+    </div>
+    <div class="risk-state risk-success" id="risk-success" hidden>
+      <div class="risk-ring-wrap" style="width:84px; height:84px;">
+        <svg width="84" height="84" viewBox="0 0 90 90">
+          <circle class="ring-track" cx="45" cy="45" r="38"/>
+          <circle class="ring-fill ring-fill-success" id="ring-arc"
+                  cx="45" cy="45" r="38"
+                  stroke-dasharray="238.76"
+                  stroke-dashoffset="238.76"
+                  transform="rotate(-90 45 45)"/>
+        </svg>
+        <div class="ring-label">
+          <div class="ring-pct" id="ring-pct">—</div>
+          <div class="ring-sub">risk</div>
+        </div>
+      </div>
+    </div>
+    <div class="risk-state risk-failure" id="risk-failure" hidden>
+      <div class="fail-alert-mini">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span>Fetch failed</span>
+      </div>
+      <button type="button" class="retry-btn" id="retry-btn-mini">Retry</button>
+    </div>
+  </div>
+  <div class="trust-score-card" id="trust-score-card">
+    <div class="trust-score-label">Trust Score (Percent to Buy)</div>
+    <div class="trust-score-value" id="trust-score-value">—</div>
+    <div id="star-rating" class="star-rating"></div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Fake Reviews</div>
+    <div class="metric-value" id="fake-count">—</div>
+    <div class="metric-sub" id="fake-pct">awaiting scan</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Real Reviews</div>
+    <div class="metric-value" id="real-count">—</div>
+    <div class="metric-sub" id="real-pct">awaiting scan</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Review Volume</div>
+    <div class="metric-value" id="review-volume">—</div>
+    <div class="metric-sub">samples analyzed</div>
+  </div>
+</div>
+
+<div class="progress-panel" id="progress-panel" hidden>
+  <div class="progress-panel-header">
+    <span class="label">Live parse stream</span>
+    <span class="badge badge-accent" id="job-badge" style="display:none;"></span>
+  </div>
+  <ul class="progress-log" id="progress-log" aria-live="polite"></ul>
+</div>
+
+<div class="fail-alert-card" id="fail-alert" hidden>
+  <div class="fail-alert-body">
+    <div class="fail-alert-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    </div>
+    <div>
+      <h3>Analysis fetch failure</h3>
+      <p id="fail-message">The marketplace page could not be scraped. Retry or try a different URL.</p>
+    </div>
+  </div>
+  <button type="button" class="btn-primary retry-cta" id="retry-btn" style="width:auto; padding:10px 18px;">Retry analysis</button>
+</div>
+
+<div class="dash-grid">
+  <div class="results-stack">
+    <div class="card card-p product-hero" id="product-card">
+      <div id="product-empty" class="product-empty">
+        <div class="image-fallback" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+        </div>
+        <div>
+          <h3 style="font-size:.9rem;color:var(--text-2);">Product preview</h3>
+          <p class="muted" style="font-size:.78rem;margin-top:2px;">Title, thumbnail & marketplace badge appear here after a scan.</p>
+        </div>
+      </div>
+      <div id="product-skeleton" hidden>
+        <div class="flex gap-12 items-center">
+          <div class="skeleton skel-block" style="width:72px;height:72px;border-radius:12px;flex-shrink:0;"></div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+            <div class="skeleton skel-line medium"></div>
+            <div class="skeleton skel-line short"></div>
+          </div>
+        </div>
+      </div>
+      <div id="product-content" hidden>
+        <div class="product-preview">
+          <div class="product-media">
+            <img id="detail-image" class="product-thumb" src="" alt="Product" hidden />
+            <div id="image-fallback" class="image-fallback" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span>No image</span>
+            </div>
+          </div>
+          <div class="product-info">
+            <div class="flex items-center gap-8 mb-4">
+              <span class="badge badge-neutral" id="platform-badge">—</span>
+            </div>
+            <h3 id="product-name">—</h3>
+            <p class="product-meta" id="product-platform">—</p>
+            <span id="verdict-badge" class="badge">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-p">
+      <div class="flex items-center justify-between mb-8">
+        <span class="label">Signals detected</span>
+      </div>
+      <div id="signal-list" style="display:flex;flex-direction:column;gap:6px;">
+        <div class="signal-item">Paste a product link to begin authenticity scanning.</div>
+      </div>
+    </div>
+
+    <div class="card card-p tip-card">
+      <span class="label">How it works</span>
+      <ul class="tip-list">
+        <li>Job returns <strong>HTTP 202</strong> instantly — scraping runs in a background worker.</li>
+        <li>Results cache for <strong>6 hours</strong> (Redis or memory).</li>
+        <li>Risk uses your Settings threshold (currently <strong>{{ user_settings.risk_threshold if user_settings else 35 }}%</strong>).</li>
+        <li>Export CSV/JSON from the sidebar anytime.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card card-p samples-panel">
+    <div class="flex items-center justify-between mb-8">
+      <span class="label">Extracted review samples</span>
+      <span class="badge badge-neutral" id="samples-count" style="display:none;"></span>
+    </div>
+    <div id="results">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <h3>Awaiting analysis</h3>
+        <p>Run a scan to inspect individual review authenticity labels.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Prefer local copy; fall back to public CDNs; analysis still works via HTTP polling if all fail.
+  (function loadSocketIo(srcs, i) {
+    if (i >= srcs.length) return;
+    const s = document.createElement('script');
+    s.src = srcs[i];
+    s.async = true;
+    s.onerror = () => loadSocketIo(srcs, i + 1);
+    document.head.appendChild(s);
+  })([
+    "{{ url_for('static', filename='socket.io.min.js') }}",
+    "https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js",
+    "https://cdn.jsdelivr.net/npm/socket.io-client@4.7.5/dist/socket.io.min.js"
+  ], 0);
+</script>
+<script>
+  const form          = document.getElementById('review-form');
+  const analyzeBtn    = document.getElementById('analyze-btn');
+  const btnLabel      = document.getElementById('btn-label');
+  const statusPill    = document.getElementById('status-pill');
+  const fakeCount     = document.getElementById('fake-count');
+  const realCount     = document.getElementById('real-count');
+  const reviewVol     = document.getElementById('review-volume');
+  const fakePct       = document.getElementById('fake-pct');
+  const realPct       = document.getElementById('real-pct');
+  const ringArc       = document.getElementById('ring-arc');
+  const ringPct       = document.getElementById('ring-pct');
+  const riskCard      = document.getElementById('risk-card');
+  const productEmpty  = document.getElementById('product-empty');
+  const productSkel   = document.getElementById('product-skeleton');
+  const productCont   = document.getElementById('product-content');
+  const detailImage   = document.getElementById('detail-image');
+  const imageFallback = document.getElementById('image-fallback');
+  const productName   = document.getElementById('product-name');
+  const productPlat   = document.getElementById('product-platform');
+  const platformBadge = document.getElementById('platform-badge');
+  const verdictBadge  = document.getElementById('verdict-badge');
+  const signalList    = document.getElementById('signal-list');
+  const results       = document.getElementById('results');
+  const emptyState    = document.getElementById('empty-state');
+  const samplesCount  = document.getElementById('samples-count');
+  const progressPanel = document.getElementById('progress-panel');
+  const progressLog   = document.getElementById('progress-log');
+  const jobBadge      = document.getElementById('job-badge');
+  const failAlert     = document.getElementById('fail-alert');
+  const failMessage   = document.getElementById('fail-message');
+  const retryBtn      = document.getElementById('retry-btn');
+  const retryBtnMini  = document.getElementById('retry-btn-mini');
+  const verdictBanner = document.getElementById('verdict-banner');
+  const verdictHeadline = document.getElementById('verdict-headline');
+  const verdictDetail = document.getElementById('verdict-detail');
+  const verdictBannerBadge = document.getElementById('verdict-banner-badge');
+  const resultActions = document.getElementById('result-actions');
+  const RISK_THRESHOLD = {{ (user_settings.risk_threshold if user_settings else 35)|int }};
+  let lastResult = null;
+  let lastUrl = '';
+  let activeJobId = null;
+  let settledJobId = null; // prevents WS + poll double-render races
+  let socket = null;
+  let socketReady = false;
+
+  function setStatus(msg, type = '') {
+    statusPill.textContent = msg;
+    statusPill.className = 'status-pill' + (type ? ' ' + type : '');
+    statusPill.style.display = msg ? 'inline-flex' : 'none';
+  }
+
+  function setRiskState(state) {
+    // Visibility is CSS-driven via [data-state] — only one panel shows
+    riskCard.dataset.state = state;
+  }
+
+  const CIRCUMFERENCE = 238.76;
+
+  // Generate 5-star rating based on trust score
+  function renderStarRating(trustScore) {
+    const starContainer = document.getElementById('star-rating');
+    starContainer.innerHTML = '';
+    const stars = Math.round((trustScore / 100) * 5); // 0-5 stars
+    for (let i = 0; i < 5; i++) {
+      const star = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      star.setAttribute('class', 'star-icon');
+      star.setAttribute('viewBox', '0 0 24 24');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z');
+      path.setAttribute('stroke-width', '1.5');
+      if (i < stars) {
+        path.setAttribute('class', 'star-filled');
+      } else {
+        path.setAttribute('class', 'star-empty');
+      }
+      star.appendChild(path);
+      starContainer.appendChild(star);
+    }
+  }
+
+  function setRing(pct) {
+    const offset = pct <= 0 ? 0 : CIRCUMFERENCE - (pct / 100) * CIRCUMFERENCE;
+    ringArc.style.strokeDashoffset = offset;
+    ringPct.textContent = pct + '%';
+    ringArc.className = 'ring-fill ' + (
+      pct >= 60 ? 'ring-fill-danger' :
+      pct >= RISK_THRESHOLD ? 'ring-fill-warn' : 'ring-fill-success'
+    );
+    // Update Trust Score and Star Rating
+    const trustScore = Math.max(0, Math.min(100, 100 - pct));
+    document.getElementById('trust-score-value').textContent = trustScore + '%';
+    renderStarRating(trustScore);
+  }
+
+  function resetRingIdle() {
+    ringArc.style.strokeDashoffset = CIRCUMFERENCE;
+    ringPct.textContent = '—';
+    ringArc.className = 'ring-fill ring-fill-success';
+    document.getElementById('trust-score-value').textContent = '—';
+    document.getElementById('star-rating').innerHTML = '';
+  }
+
+  function showProductImage(url) {
+    detailImage.hidden = true;
+    imageFallback.hidden = true;
+    if (!url) {
+      imageFallback.hidden = false;
+      return;
+    }
+    detailImage.onload = () => {
+      detailImage.hidden = false;
+      imageFallback.hidden = true;
+    };
+    detailImage.onerror = () => {
+      detailImage.hidden = true;
+      imageFallback.hidden = false;
+    };
+    detailImage.src = url;
+  }
+
+  function appendLog(message, event) {
+    progressPanel.hidden = false;
+    const li = document.createElement('li');
+    li.className = 'progress-log-item';
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    li.innerHTML = `<span class="log-time">${time}</span><span class="log-event">${event || 'info'}</span><span class="log-msg"></span>`;
+    li.querySelector('.log-msg').textContent = message;
+    progressLog.appendChild(li);
+    progressLog.scrollTop = progressLog.scrollHeight;
+  }
+
+  function clearLogs() {
+    progressLog.innerHTML = '';
+    progressPanel.hidden = true;
+    jobBadge.style.display = 'none';
+  }
+
+  function showSkeletons() {
+    productEmpty.hidden = true;
+    productSkel.hidden = false;
+    productCont.hidden = true;
+    failAlert.hidden = true;
+    if (emptyState) emptyState.style.display = 'none';
+    signalList.innerHTML = `
+      <div class="skeleton skel-line full" style="height:36px;border-radius:10px;"></div>
+      <div class="skeleton skel-line full" style="height:36px;border-radius:10px;"></div>`;
+    results.innerHTML = [1,2,3].map(() => `
+      <div class="review-sample" style="margin-bottom:8px;">
+        <div class="skeleton skel-line full mb-8"></div>
+        <div class="skeleton skel-line medium mb-8"></div>
+        <div class="skeleton skel-line short"></div>
+      </div>`).join('');
+  }
+
+  function platformColor(p) {
+    const map = { Amazon:'badge-warn', Flipkart:'badge-accent', Myntra:'badge-danger', eBay:'badge-success' };
+    return map[p] || 'badge-neutral';
+  }
+
+  function ensureSocket() {
+    if (socket) return socket;
+    if (typeof io !== 'function') {
+      socketReady = false;
+      return null;
+    }
+    try {
+      socket = io({ transports: ['websocket', 'polling'], reconnection: true });
+      socket.on('connect', () => { socketReady = true; });
+      socket.on('disconnect', () => { socketReady = false; });
+      socket.on('connect_error', () => { socketReady = false; });
+      socket.on('analysis_progress', (data) => {
+        if (!data || data.job_id !== activeJobId) return;
+        if (data.message) appendLog(data.message, data.event);
+        if (data.event === 'metadata' && data.product_name) {
+          productSkel.hidden = true;
+          productCont.hidden = false;
+          productName.textContent = data.product_name || 'Product';
+          productPlat.textContent = data.platform || 'Unknown platform';
+          platformBadge.textContent = data.platform || 'Unknown';
+          platformBadge.className = 'badge ' + platformColor(data.platform);
+          showProductImage(data.image_url || '');
+        }
+      });
+      socket.on('analysis_complete', (data) => {
+        if (!data || data.job_id !== activeJobId) return;
+        renderSuccess(data.result || {}, data.job_id);
+      });
+      socket.on('analysis_failed', (data) => {
+        if (!data || data.job_id !== activeJobId) return;
+        renderFailure(data.error || 'The analysis could not be completed.', data.job_id);
+      });
+      return socket;
+    } catch (_) {
+      socket = null;
+      socketReady = false;
+      return null;
+    }
+  }
+
+  function renderFailure(message, jobId) {
+    if (jobId && settledJobId === jobId) return;
+    if (jobId) settledJobId = jobId;
+    setRiskState('failure');
+    resetRingIdle();
+    fakeCount.textContent = '—';
+    realCount.textContent = '—';
+    reviewVol.textContent = '—';
+    fakePct.textContent = 'fetch failure';
+    realPct.textContent = 'not scored';
+    setStatus('Fetch failure — retry available', 'error');
+    productSkel.hidden = true;
+    productCont.hidden = true;
+    productEmpty.hidden = false;
+    failAlert.hidden = false;
+    failMessage.textContent = message;
+    signalList.innerHTML = `<div class="signal-item">⚠️ ${message}</div>`;
+    results.innerHTML = `<div class="empty-state"><h3>Analysis failed</h3><p></p></div>`;
+    results.querySelector('p').textContent = message;
+    analyzeBtn.disabled = false;
+    btnLabel.textContent = 'Analyze';
+  }
+
+  function renderSuccess(data, jobId) {
+    if (jobId && settledJobId === jobId) return;
+    if (jobId) settledJobId = jobId;
+
+    const a = data.analytics || {};
+    const total = data.total_reviews || 0;
+    const fakeN = data.fake_count || 0;
+    const realN = data.real_count || 0;
+    const riskScore = a.risk_score;
+
+    // Never show a false 0% when there is no data
+    if (riskScore === null || riskScore === undefined || total === 0) {
+      setRiskState('idle');
+      resetRingIdle();
+      fakeCount.textContent = '—';
+      realCount.textContent = '—';
+      reviewVol.textContent = '0';
+      fakePct.textContent = 'no samples';
+      realPct.textContent = 'no samples';
+      setStatus('No review samples found', 'error');
+    } else {
+      setRiskState('success');
+      setRing(riskScore);
+      fakeCount.textContent = fakeN;
+      realCount.textContent = realN;
+      reviewVol.textContent = total;
+      fakePct.textContent = a.fake_ratio != null ? a.fake_ratio + '% of sample' : '';
+      realPct.textContent = a.real_ratio != null ? a.real_ratio + '% of sample' : '';
+      setStatus(data.cached ? 'Served from cache (6h TTL)' : 'Analysis complete', 'success');
+    }
+
+    failAlert.hidden = true;
+    productEmpty.hidden = true;
+    productSkel.hidden = true;
+    productCont.hidden = false;
+    showProductImage(data.image_url || '');
+    productName.textContent = data.product_name || 'Product';
+    productPlat.textContent = data.platform || 'Unknown platform';
+    platformBadge.textContent = data.platform || 'Unknown';
+    platformBadge.className = 'badge ' + platformColor(data.platform);
+
+    const isRisky = (riskScore != null && riskScore >= RISK_THRESHOLD) || fakeN > realN;
+    verdictBadge.textContent = data.overall || '—';
+    verdictBadge.className = 'badge ' + (isRisky ? 'badge-danger' : 'badge-success');
+
+    lastResult = data;
+    if (resultActions) resultActions.hidden = false;
+    if (verdictBanner) {
+      verdictBanner.hidden = false;
+      if (total === 0) {
+        verdictHeadline.textContent = 'No review samples extracted';
+        verdictDetail.textContent = 'Try another product page with visible reviews.';
+        verdictBannerBadge.textContent = 'Empty';
+        verdictBannerBadge.className = 'badge badge-neutral';
+        verdictBanner.setAttribute('data-variant', 'warn');
+      } else if (isRisky) {
+        verdictHeadline.textContent = 'Elevated fake-review risk';
+        verdictDetail.textContent = `${fakeN} suspicious / ${realN} authentic · threshold ${RISK_THRESHOLD}%`;
+        verdictBannerBadge.textContent = 'Caution';
+        verdictBannerBadge.className = 'badge badge-danger';
+        verdictBanner.setAttribute('data-variant', 'danger');
+      } else {
+        verdictHeadline.textContent = 'Mostly trustworthy review pattern';
+        verdictDetail.textContent = `${realN} authentic of ${total} samples · risk ${riskScore}%`;
+        verdictBannerBadge.textContent = 'Pass';
+        verdictBannerBadge.className = 'badge badge-success';
+        verdictBanner.setAttribute('data-variant', 'success');
+      }
+    }
+
+    const sigs = [];
+    if (total === 0) {
+      sigs.push('ℹ️ No readable review text was exposed on this page.');
+    } else if (fakeN > realN) {
+      sigs.push(`⚠️ Suspicious pattern — ${fakeN} fake-looking review${fakeN > 1 ? 's' : ''} detected out of ${total} samples.`);
+    } else if (fakeN === realN) {
+      sigs.push('📊 Mixed signal — equal share of authentic and suspicious reviews.');
+    } else {
+      sigs.push(`✅ Mostly trustworthy — ${realN} authentic review${realN !== 1 ? 's' : ''} found in the sample.`);
+    }
+    if (riskScore != null && total > 0) {
+      sigs.push(`🔢 Risk score: ${riskScore}% based on linguistic analysis of ${total} review samples.`);
+    }
+    signalList.innerHTML = sigs.map(s => `<div class="signal-item">${s}</div>`).join('');
+
+    if (!data.results || data.results.length === 0) {
+      samplesCount.style.display = 'none';
+      results.innerHTML = `<div class="empty-state"><h3>No samples extracted</h3><p>The page did not expose enough review text for individual sample analysis.</p></div>`;
+    } else {
+      samplesCount.textContent = data.results.length + ' samples';
+      samplesCount.style.display = 'inline-flex';
+      results.innerHTML = data.results.map(item => {
+        const isFake = (item.verdict || '').toLowerCase().includes('fake');
+        return `
+        <div class="review-sample">
+          <p class="review-text">"${item.review || item.text || '—'}"</p>
+          <div class="review-meta">
+            <span class="badge ${isFake ? 'badge-danger' : 'badge-success'}">${item.verdict || '—'}</span>
+            <span class="muted" style="font-size:.78rem;">${item.confidence || 0}% confidence</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    analyzeBtn.disabled = false;
+    btnLabel.textContent = 'Analyze';
+  }
+
+  async function startAnalysis(url) {
+    lastUrl = url;
+    activeJobId = null;
+    settledJobId = null;
+    analyzeBtn.disabled = true;
+    btnLabel.textContent = 'Queued…';
+    setStatus('Job accepted — streaming live progress…', 'loading');
+    setRiskState('analyzing');
+    resetRingIdle();
+    clearLogs();
+    showSkeletons();
+    fakeCount.textContent = '—';
+    realCount.textContent = '—';
+    reviewVol.textContent = '—';
+    fakePct.textContent = 'in progress';
+    realPct.textContent = 'in progress';
+    samplesCount.style.display = 'none';
+
+    let data;
+    try {
+      const res = await fetch('/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        renderFailure(data.error || data.details || 'Unable to queue analysis.');
+        return;
+      }
+    } catch (err) {
+      renderFailure('Server connection error. Please try again.');
+      return;
+    }
+
+    activeJobId = data.job_id;
+    jobBadge.textContent = 'job ' + String(activeJobId).slice(0, 8);
+    jobBadge.style.display = 'inline-flex';
+    appendLog(data.cached ? 'Cache hit — replaying stored analysis.' : 'Worker accepted job (HTTP 202).', 'queued');
+    btnLabel.textContent = 'Scanning…';
+
+    // WebSocket is optional — polling always runs so CDN/WS failures never fake a fetch error
+    const s = ensureSocket();
+    if (s) {
+      try { s.emit('join_job', { job_id: activeJobId }); }
+      catch (_) { /* fall through to poll */ }
+    } else {
+      appendLog('Live socket unavailable — using HTTP status polling.', 'fallback');
+    }
+
+    pollJob(activeJobId);
+  }
+
+  async function pollJob(jobId) {
+    const maxAttempts = 60;
+    for (let i = 0; i < maxAttempts; i++) {
+      if (activeJobId !== jobId || settledJobId === jobId) return;
+      // Poll immediately on first tick (critical for cache hits that finish in <1s)
+      if (i > 0) await new Promise(r => setTimeout(r, 800));
+      if (activeJobId !== jobId || settledJobId === jobId) return;
+      if (riskCard.dataset.state !== 'analyzing') return;
+      try {
+        const res = await fetch('/jobs/' + jobId);
+        if (!res.ok) continue;
+        const job = await res.json();
+        if (job.status === 'succeeded' && job.result) {
+          renderSuccess(job.result, jobId);
+          return;
+        }
+        if (job.status === 'failed') {
+          renderFailure(job.error || 'Analysis failed.', jobId);
+          return;
+        }
+        // Surface worker logs when WS is down
+        if (Array.isArray(job.logs) && job.logs.length) {
+          const last = job.logs[job.logs.length - 1];
+          if (last && last.message && progressLog.childElementCount < job.logs.length) {
+            appendLog(last.message, last.event || 'progress');
+          }
+        }
+      } catch (_) { /* ignore transient poll errors */ }
+    }
+    if (riskCard.dataset.state === 'analyzing' && settledJobId !== jobId) {
+      renderFailure('Timed out waiting for the worker. Retry the scan.', jobId);
+    }
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const url = document.getElementById('url').value.trim();
+    if (!url) return;
+    startAnalysis(url);
+  });
+
+  function retry() {
+    const url = lastUrl || document.getElementById('url').value.trim();
+    if (!url) return;
+    document.getElementById('url').value = url;
+    startAnalysis(url);
+  }
+  retryBtn.addEventListener('click', retry);
+  retryBtnMini.addEventListener('click', retry);
+
+  document.querySelectorAll('.recent-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const u = btn.dataset.url;
+      if (!u) return;
+      document.getElementById('url').value = u;
+      startAnalysis(u);
+    });
+  });
+
+  const watchBtn = document.getElementById('watch-btn');
+  if (watchBtn) {
+    watchBtn.addEventListener('click', async () => {
+      const url = document.getElementById('url').value.trim() || lastUrl;
+      if (!url) { setStatus('Enter a URL to watch', 'error'); return; }
+      try {
+        const res = await fetch('/watchlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, label: (productName.textContent !== '—' ? productName.textContent : url).slice(0, 60) })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed');
+        setStatus('Saved to watchlist', 'success');
+      } catch (e) {
+        setStatus('Could not save watchlist item', 'error');
+      }
+    });
+  }
+
+  const copyReportBtn = document.getElementById('copy-report-btn');
+  if (copyReportBtn) {
+    copyReportBtn.addEventListener('click', async () => {
+      if (!lastResult) return;
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(lastResult, null, 2));
+        setStatus('Report JSON copied', 'success');
+      } catch (_) { setStatus('Copy failed', 'error'); }
+    });
+  }
+  const copyUrlBtn = document.getElementById('copy-url-btn');
+  if (copyUrlBtn) {
+    copyUrlBtn.addEventListener('click', async () => {
+      const u = lastUrl || document.getElementById('url').value.trim();
+      if (!u) return;
+      try {
+        await navigator.clipboard.writeText(u);
+        setStatus('URL copied', 'success');
+      } catch (_) { setStatus('Copy failed', 'error'); }
+    });
+  }
+
+  // Prefill from ?url= (watchlist links)
+  const prefill = new URLSearchParams(location.search).get('url');
+  if (prefill) {
+    document.getElementById('url').value = prefill;
+  }
+
+  // Initial idle state — never imply a scored 0%
+  setRiskState('idle');
+  resetRingIdle();
+</script>
+{% endblock %}

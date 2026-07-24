@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <h2>Saved reports</h2>
+  <p>Select a past analysis to review its signals, product details, and extracted samples.</p>
+</div>
+
+<div class="history-layout">
+
+  <!-- ── List pane ─────────────────────────────────────────── -->
+  <div class="history-list-pane">
+    <div class="history-pane-header">
+      <h3>Recent scans</h3>
+      <p>{{ reports|length }} saved report{{ 's' if reports|length != 1 else '' }}</p>
+    </div>
+
+    <div class="history-list">
+      {% for report in reports %}
+      <button class="history-row {% if loop.first %}active{% endif %}"
+              type="button" data-index="{{ loop.index0 }}"
+              id="hist-btn-{{ loop.index0 }}">
+        <div class="history-row-top">
+          <span class="history-row-name">{{ report.product_name or report.url }}</span>
+          <span class="history-row-time" data-ts="{{ report.created_at }}">{{ report.created_at }}</span>
+        </div>
+        <div class="history-row-meta">
+          <span class="badge badge-neutral" style="font-size:.68rem; padding:2px 7px;">
+            {{ report.platform or 'Unknown' }}
+          </span>
+          <span class="status-dot {% if report.fake_count > report.real_count %}dot-red{% elif report.fake_count == report.real_count %}dot-yellow{% else %}dot-green{% endif %}"></span>
+          <span>{{ report.overall }}</span>
+        </div>
+      </button>
+      {% else %}
+      <div class="empty-state" style="margin:16px;">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <h3>No reports yet</h3>
+        <p>Analyze a product link to save your first report here.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ── Detail pane ───────────────────────────────────────── -->
+  <div class="history-detail" id="detail-pane">
+    {% if reports %}
+    <!-- Header -->
+      <div class="detail-header">
+      <div class="product-media">
+        <img id="detail-image" class="detail-thumb"
+             src="{{ reports[0].image_url or '' }}"
+             alt="{{ reports[0].product_name or 'Product' }}"
+             {% if not reports[0].image_url %}hidden{% endif %}
+             onerror="this.hidden=true; document.getElementById('hist-image-fallback').hidden=false;" />
+        <div id="hist-image-fallback" class="image-fallback" {% if reports[0].image_url %}hidden{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <span>No image</span>
+        </div>
+      </div>
+      <div style="flex:1;">
+        <div class="flex items-center gap-8 mb-4">
+          <span class="badge badge-neutral" id="detail-platform-badge">{{ reports[0].platform or 'Unknown' }}</span>
+        </div>
+        <h3 id="detail-title" style="font-size:1.1rem; margin-bottom:4px;">{{ reports[0].product_name or reports[0].url }}</h3>
+        <p class="muted" id="detail-platform">{{ reports[0].platform or 'Unknown platform' }}</p>
+        <div class="detail-meta-row">
+          <span class="badge {% if reports[0].fake_count > reports[0].real_count %}badge-danger{% elif reports[0].fake_count == reports[0].real_count %}badge-warn{% else %}badge-success{% endif %}"
+                id="detail-overall">{{ reports[0].overall }}</span>
+          <span class="muted" id="detail-counts">{{ reports[0].fake_count }} fake / {{ reports[0].real_count }} real</span>
+          <span class="muted" id="detail-time" data-ts="{{ reports[0].created_at }}">{{ reports[0].created_at }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick stats -->
+    <div class="stat-row">
+      <div class="stat-mini">
+        <div class="stat-mini-val" id="detail-fake-val" style="color:var(--danger);">{{ reports[0].fake_count }}</div>
+        <div class="stat-mini-label">Fake</div>
+      </div>
+      <div class="stat-mini">
+        <div class="stat-mini-val" id="detail-real-val" style="color:var(--success);">{{ reports[0].real_count }}</div>
+        <div class="stat-mini-label">Real</div>
+      </div>
+      <div class="stat-mini">
+        <div class="stat-mini-val" id="detail-total-val">{{ reports[0].total_reviews }}</div>
+        <div class="stat-mini-label">Total</div>
+      </div>
+    </div>
+
+    <!-- Review samples -->
+    <div class="detail-section">
+      <h4>Extracted review samples</h4>
+      <ul id="detail-reviews" class="review-list">
+        {% for review in reports[0].reviews %}
+        <li class="review-chip">
+          <p>{{ review.review or review.text or review.content or 'Review sample unavailable' }}</p>
+          <div class="review-chip-meta">
+            {% set isFake = 'fake' in (review.verdict or '')|lower %}
+            <span class="badge {% if isFake %}badge-danger{% else %}badge-success{% endif %}">
+              {{ review.verdict or 'Signal' }}
+            </span>
+            {% if review.confidence is not none %}
+            <span class="muted" style="font-size:.75rem;">{{ review.confidence }}% confidence</span>
+            {% endif %}
+          </div>
+        </li>
+        {% else %}
+        <li class="review-chip" style="color:var(--text-3);">No review samples were extracted for this product.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    {% else %}
+    <div class="empty-state" style="margin:auto;">
+      <div class="empty-icon">
+        <svg viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </div>
+      <h3>No saved reports</h3>
+      <p>Once you analyze a product link, its full report will appear here for review.</p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  /* ── Relative timestamp helper ──────────────── */
+  function relativeTime(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr.includes('Z') ? isoStr : isoStr + 'Z');
+      const diffMs = Date.now() - d.getTime();
+      const mins = Math.floor(diffMs / 60000);
+      if (mins < 1)   return 'just now';
+      if (mins < 60)  return mins + ' min ago';
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24)   return hrs + ' hour' + (hrs > 1 ? 's' : '') + ' ago';
+      const days = Math.floor(hrs / 24);
+      if (days < 7)   return days + ' day' + (days > 1 ? 's' : '') + ' ago';
+      return d.toLocaleDateString();
+    } catch { return isoStr; }
+  }
+
+  /* Apply relative timestamps */
+  document.querySelectorAll('[data-ts]').forEach(el => {
+    const rel = relativeTime(el.dataset.ts);
+    if (rel) el.textContent = rel;
+  });
+
+  /* ── Platform badge color map ───────────────── */
+  function platClass(p) {
+    const map = { Amazon: 'badge-warn', Flipkart: 'badge-accent', Myntra: 'badge-danger', eBay: 'badge-success' };
+    return map[p] || 'badge-neutral';
+  }
+  function verdictClass(fake, real) {
+    if (fake > real) return 'badge-danger';
+    if (fake === real && (fake + real) > 0) return 'badge-warn';
+    return 'badge-success';
+  }
+
+  /* ── Dataset ──────────────────────────────────── */
+  const reports = {{ reports|tojson }};
+
+  /* ── Detail pane ──────────────────────────────── */
+  const detailImage    = document.getElementById('detail-image');
+  const histFallback   = document.getElementById('hist-image-fallback');
+  const detailTitle    = document.getElementById('detail-title');
+  const detailPlatform = document.getElementById('detail-platform');
+  const detailPlatBadge= document.getElementById('detail-platform-badge');
+  const detailOverall  = document.getElementById('detail-overall');
+  const detailCounts   = document.getElementById('detail-counts');
+  const detailTime     = document.getElementById('detail-time');
+  const detailFakeVal  = document.getElementById('detail-fake-val');
+  const detailRealVal  = document.getElementById('detail-real-val');
+  const detailTotalVal = document.getElementById('detail-total-val');
+  const detailReviews  = document.getElementById('detail-reviews');
+
+  function renderReport(index) {
+    const r = reports[index];
+    if (!r) return;
+
+    if (detailImage) {
+      if (r.image_url) {
+        detailImage.hidden = false;
+        if (histFallback) histFallback.hidden = true;
+        detailImage.onerror = () => {
+          detailImage.hidden = true;
+          if (histFallback) histFallback.hidden = false;
+        };
+        detailImage.src = r.image_url;
+      } else {
+        detailImage.hidden = true;
+        if (histFallback) histFallback.hidden = false;
+      }
+    }
+    if (detailTitle)    detailTitle.textContent    = r.product_name || r.url || '—';
+    if (detailPlatform) detailPlatform.textContent = r.platform || 'Unknown platform';
+    if (detailPlatBadge){ detailPlatBadge.textContent = r.platform || 'Unknown'; detailPlatBadge.className = 'badge ' + platClass(r.platform); }
+    if (detailOverall)  { detailOverall.textContent = r.overall || '—'; detailOverall.className = 'badge ' + verdictClass(r.fake_count, r.real_count); }
+    if (detailCounts)   detailCounts.textContent   = `${r.fake_count} fake / ${r.real_count} real`;
+    if (detailTime)     detailTime.textContent      = relativeTime(r.created_at);
+    if (detailFakeVal)  detailFakeVal.textContent   = r.fake_count;
+    if (detailRealVal)  detailRealVal.textContent   = r.real_count;
+    if (detailTotalVal) detailTotalVal.textContent  = r.total_reviews;
+
+    if (detailReviews) {
+      const revs = Array.isArray(r.reviews) ? r.reviews : [];
+      if (revs.length) {
+        detailReviews.innerHTML = revs.map(item => {
+          const text   = item.review || item.text || item.content || 'Review sample unavailable';
+          const verdict= item.verdict || 'Signal';
+          const isFake = verdict.toLowerCase().includes('fake');
+          const confStr= item.confidence !== undefined && item.confidence !== null
+                         ? `<span class="muted" style="font-size:.75rem;">${item.confidence}% confidence</span>` : '';
+          return `<li class="review-chip">
+            <p>${text}</p>
+            <div class="review-chip-meta">
+              <span class="badge ${isFake ? 'badge-danger' : 'badge-success'}">${verdict}</span>
+              ${confStr}
+            </div>
+          </li>`;
+        }).join('');
+      } else {
+        detailReviews.innerHTML = '<li class="review-chip" style="color:var(--text-3);">No review samples were extracted for this product.</li>';
+      }
+    }
+  }
+
+  /* ── Row click ─────────────────────────────────── */
+  document.querySelectorAll('.history-row').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.history-row').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderReport(Number(btn.dataset.index));
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ReviewPulse | Fake Review Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body>
+    <div class="dashboard-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <img src="{{ url_for('static', filename='logo.svg') }}" alt="ReviewPulse logo" class="brand-logo" />
+          <div>
+            <p class="eyebrow">Review Intelligence Suite</p>
+            <h1>Detect fake reviews before shoppers trust them.</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="pill">Live monitoring</span>
+          <span class="pill pill-alt">Neon analytics</span>
+          {% if is_logged_in %}
+          <a class="pill logout-link" href="{{ url_for('logout') }}">Logout</a>
+          {% endif %}
+        </div>
+      </header>
+
+      {% if not is_logged_in %}
+      <section class="hero-card auth-hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Secure review intelligence</p>
+          <h2>Professional fake-review analysis for modern commerce.</h2>
+          <p class="hero-text">
+            Sign in to review product links, inspect suspicious signals, and save trusted reports in one workspace.
+          </p>
+          {% if error %}
+          <div id="auth-status" class="status">{{ error }}</div>
+          {% else %}
+          <div id="auth-status" class="status" style="display: none;"></div>
+          {% endif %}
+          <div class="auth-shell">
+            <form class="auth-form" id="login-form">
+              <h3>Sign in</h3>
+              <input id="login-username" name="username" placeholder="Username" required />
+              <input id="login-password" name="password" type="password" placeholder="Password" required />
+              <button type="submit">Continue</button>
+              <p class="switch-copy">New here? Use the panel below to create an account.</p>
+            </form>
+            <form class="auth-form" id="register-form">
+              <h3>Create account</h3>
+              <input id="register-username" name="username" placeholder="Choose username" required />
+              <input id="register-password" name="password" type="password" placeholder="Choose password" required />
+              <button type="submit">Register</button>
+            </form>
+          </div>
+        </div>
+        <div class="hero-metrics">
+          <div class="metric-card">
+            <p>Saved reports</p>
+            <h3>Live</h3>
+          </div>
+          <div class="metric-card">
+            <p>Protected access</p>
+            <h3>Secure</h3>
+          </div>
+          <div class="metric-card">
+            <p>Review scoring</p>
+            <h3>AI-led</h3>
+          </div>
+          <div class="metric-card">
+            <p>Analytics</p>
+            <h3>Realtime</h3>
+          </div>
+        </div>
+      </section>
+      {% else %}
+      <section class="hero-card">
+        <div class="hero-copy">
+          <p class="eyebrow">Shopping platform analytics</p>
+          <h2>Paste a product link and review the signal instantly.</h2>
+          <p class="hero-text">
+            Get the product name, source platform, review verdict, and a visual snapshot in one streamlined workflow.
+          </p>
+
+          <form id="review-form">
+            <input id="url" name="url" type="url" placeholder="https://example.com/product/123" required />
+            <button type="submit">Analyze</button>
+          </form>
+
+          <div id="status" class="status">Awaiting analysis...</div>
+        </div>
+
+        <div class="hero-metrics">
+          <div class="metric-card">
+            <p>Risk score</p>
+            <h3 id="risk-score">0%</h3>
+          </div>
+          <div class="metric-card">
+            <p>Fake reviews</p>
+            <h3 id="fake-count">0</h3>
+          </div>
+          <div class="metric-card">
+            <p>Real reviews</p>
+            <h3 id="real-count">0</h3>
+          </div>
+          <div class="metric-card">
+            <p>Review volume</p>
+            <h3 id="review-volume">0</h3>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h3>How It Works</h3>
+          <span>Simple 3-step process</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 12px;">
+          <div style="padding: 16px; background: var(--bg-subtle); border-radius: 12px;">
+            <div style="font-size: 2rem; font-weight: bold; color: var(--primary); margin-bottom: 8px;">1</div>
+            <h4 style="margin: 0 0 8px;">Paste Product URL</h4>
+            <p style="font-size: 0.875rem; color: var(--text-2); margin: 0;">Copy any product link from Amazon, Flipkart, Myntra, or other shopping platforms.</p>
+          </div>
+          <div style="padding: 16px; background: var(--bg-subtle); border-radius: 12px;">
+            <div style="font-size: 2rem; font-weight: bold; color: var(--primary); margin-bottom: 8px;">2</div>
+            <h4 style="margin: 0 0 8px;">AI Analysis</h4>
+            <p style="font-size: 0.875rem; color: var(--text-2); margin: 0;">Our ML model extracts reviews and classifies them as real or fake based on linguistic patterns.</p>
+          </div>
+          <div style="padding: 16px; background: var(--bg-subtle); border-radius: 12px;">
+            <div style="font-size: 2rem; font-weight: bold; color: var(--primary); margin-bottom: 8px;">3</div>
+            <h4 style="margin: 0 0 8px;">Get Results</h4>
+            <p style="font-size: 0.875rem; color: var(--text-2); margin: 0;">View risk scores, fake review counts, and sample classifications with confidence percentages.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="analytics-grid">
+        <div class="card chart-card">
+          <div class="card-header">
+            <h3>Fake review intensity by platform</h3>
+            <span id="chart-caption">Current sample</span>
+          </div>
+          <div id="platform-chart" class="platform-chart"></div>
+        </div>
+
+        <div class="card summary-card">
+          <div class="card-header">
+            <h3>Review summary</h3>
+          </div>
+          <div id="summary" class="summary-box">
+            <h4>No analysis yet</h4>
+            <p>Paste a product link to inspect the review health of the page.</p>
+          </div>
+          <div id="results" class="results-box"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h3>Signals detected</h3>
+          <span>Recommended actions</span>
+        </div>
+        <div id="signal-list" class="signal-list">
+          <div class="signal-item">Paste a link to begin the review check.</div>
+        </div>
+      </section>
+
+      <section class="card history-card">
+        <div class="card-header">
+          <h3>Your saved reports</h3>
+          <span>{{ user }}</span>
+        </div>
+        <div class="history-list">
+          {% for report in reports %}
+          <div class="history-item">
+            <div>
+              <strong>{{ report.product_name or report.url }}</strong>
+              <p>{{ report.platform or 'Unknown platform' }} • {{ report.overall }} • {{ report.fake_count }} fake / {{ report.real_count }} real</p>
+            </div>
+            <span>{{ report.created_at }}</span>
+          </div>
+          {% else %}
+          <div class="signal-item">No saved reports yet. New scans will appear here.</div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+    </div>
+
+    <script>
+      const authStatus = document.getElementById('auth-status');
+
+      const loginForm = document.getElementById('login-form');
+      const registerForm = document.getElementById('register-form');
+
+      if (loginForm) {
+        loginForm.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const payload = {
+            username: document.getElementById('login-username').value,
+            password: document.getElementById('login-password').value
+          };
+          if (authStatus) {
+            authStatus.style.display = 'block';
+            authStatus.textContent = 'Signing you in...';
+          }
+          const response = await fetch('/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await response.json();
+          if (data.success) {
+            window.location.href = data.redirect || '/';
+          } else if (authStatus) {
+            authStatus.textContent = data.message || 'Unable to sign in.';
+          }
+        });
+      }
+
+      if (registerForm) {
+        registerForm.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const payload = {
+            username: document.getElementById('register-username').value,
+            password: document.getElementById('register-password').value
+          };
+          if (authStatus) {
+            authStatus.style.display = 'block';
+            authStatus.textContent = 'Creating your account...';
+          }
+          const response = await fetch('/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await response.json();
+          if (data.success) {
+            window.location.href = data.redirect || '/';
+          } else if (authStatus) {
+            authStatus.textContent = data.message || 'Unable to create account.';
+          }
+        });
+      }
+    </script>
+
+    {% if is_logged_in %}
+    <script>
+      const form = document.getElementById('review-form');
+      const status = document.getElementById('status');
+      const summary = document.getElementById('summary');
+      const results = document.getElementById('results');
+      const signalList = document.getElementById('signal-list');
+      const riskScore = document.getElementById('risk-score');
+      const fakeCount = document.getElementById('fake-count');
+      const realCount = document.getElementById('real-count');
+      const reviewVolume = document.getElementById('review-volume');
+      const chart = document.getElementById('platform-chart');
+      const chartCaption = document.getElementById('chart-caption');
+
+      function buildProductCard(data) {
+        const productName = data.product_name || 'Product review';
+        const platform = data.platform || 'Unknown platform';
+        const image = data.image_url || 'https://via.placeholder.com/140x100?text=Product';
+        return `
+          <div class="product-card">
+            <img src="${image}" alt="${productName}" class="product-image" />
+            <div>
+              <h4>${productName}</h4>
+              <p>${platform}</p>
+              <span>${data.overall || 'Review signal ready'}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderChart(platforms) {
+        const maxValue = Math.max(...platforms.map(item => item.fake_reviews), 1);
+        chart.innerHTML = platforms.map(item => `
+          <div class="bar-row">
+            <div class="bar-label">${item.platform}</div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width: ${Math.max(8, (item.fake_reviews / maxValue) * 100)}%"></div>
+            </div>
+            <div class="bar-value">${item.fake_reviews}</div>
+          </div>
+        `).join('');
+      }
+
+      function updateSignals(data) {
+        const signals = [];
+        if (data.fake_count > data.real_count) {
+          signals.push(`Suspicious pattern detected with ${data.fake_count} fake-looking reviews.`);
+        } else if (data.fake_count === data.real_count) {
+          signals.push('The review mix appears balanced, but there are still warning signs.');
+        } else {
+          signals.push('The review set looks mostly trustworthy based on the current sample.');
+        }
+
+        if (data.total_reviews > 0) {
+          signals.push(`Reviewed ${data.total_reviews} samples with ${data.analytics?.risk_score || 0}% risk score.`);
+        }
+
+        if (!signals.length) {
+          signalList.innerHTML = '<div class="signal-item">No signals available yet.</div>';
+          return;
+        }
+
+        signalList.innerHTML = signals.map(signal => `<div class="signal-item">${signal}</div>`).join('');
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const url = document.getElementById('url').value;
+        
+        // Disable form and show loading state
+        const submitButton = form.querySelector('button');
+        submitButton.disabled = true;
+        submitButton.textContent = 'Analyzing...';
+        
+        status.textContent = 'Analyzing review signals...';
+        status.className = 'status status-loading';
+        summary.innerHTML = '<h4>Inspecting review patterns...</h4><p>Please wait while the scan completes.</p>';
+        results.innerHTML = '';
+        signalList.innerHTML = '<div class="signal-item">Scanning the review content for patterns...</div>';
+
+        try {
+          const response = await fetch('/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ url })
+          });
+
+          const data = await response.json();
+          
+          // Re-enable form
+          submitButton.disabled = false;
+          submitButton.textContent = 'Analyze';
+          
+          if (data.error) {
+            status.textContent = data.error;
+            status.className = 'status status-error';
+            summary.innerHTML = `<h4>Unable to analyze</h4><p>${data.details || 'Please try a page with visible review content.'}</p>`;
+            results.innerHTML = '<div class="review-card"><p>Please try another product link.</p></div>';
+            signalList.innerHTML = '<div class="signal-item">No review signals were detected for this link.</div>';
+            return;
+          }
+
+          const analytics = data.analytics || {};
+          riskScore.textContent = `${analytics.risk_score || 0}%`;
+          fakeCount.textContent = data.fake_count || 0;
+          realCount.textContent = data.real_count || 0;
+          reviewVolume.textContent = data.total_reviews || 0;
+          chartCaption.textContent = `${data.url}`;
+          renderChart(analytics.platform_snapshot || []);
+
+          status.textContent = `Analysis complete for ${data.url}`;
+          status.className = 'status status-success';
+          summary.innerHTML = `
+            <h4>${data.overall}</h4>
+            <p>Likely fake reviews: ${data.fake_count}</p>
+            <p>Likely real reviews: ${data.real_count}</p>
+            <p>Total review samples: ${data.total_reviews}</p>
+            ${data.message ? `<p>${data.message}</p>` : ''}
+          `;
+
+          results.innerHTML = buildProductCard({
+            product_name: data.product_name || 'Product review',
+            platform: data.platform || 'Unknown platform',
+            overall: data.overall || 'Analysis ready',
+            image_url: data.image_url || 'https://via.placeholder.com/140x100?text=Product'
+          });
+
+          if (!data.results || data.results.length === 0) {
+            results.innerHTML += '<div class="review-card"><p>No review samples could be extracted from this page.</p></div>';
+          } else {
+            const cards = data.results.map(item => `
+              <div class="review-card">
+                <p>${item.review}</p>
+                <strong>${item.verdict}</strong>
+                <span>${item.confidence}% confidence</span>
+              </div>
+            `).join('');
+            results.innerHTML += cards;
+          }
+
+          updateSignals(data);
+        } catch (error) {
+          // Re-enable form on error
+          submitButton.disabled = false;
+          submitButton.textContent = 'Analyze';
+          
+          status.textContent = 'The analysis could not be completed.';
+          status.className = 'status status-error';
+          summary.innerHTML = '<h4>Analysis error</h4><p>The server may be unavailable or the page could not be reached.</p>';
+          results.innerHTML = '<div class="review-card"><p>Please try again in a moment.</p></div>';
+          signalList.innerHTML = '<div class="signal-item">The system could not retrieve review signals.</div>';
+        }
+      });
+    </script>
+
+    {% endif %}
+  </body>
+</html>

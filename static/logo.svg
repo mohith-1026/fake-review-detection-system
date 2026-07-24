@@ -1,0 +1,32 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Fake Review Detection mark: shield + review card + scan beam -->
+  <defs>
+    <linearGradient id="frd_bg" x1="18" y1="12" x2="102" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7C3AED"/>
+      <stop offset="1" stop-color="#4C1D95"/>
+    </linearGradient>
+    <linearGradient id="frd_beam" x1="62" y1="38" x2="96" y2="88" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#34D399" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#34D399" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="8" y="8" width="104" height="104" rx="28" fill="url(#frd_bg)"/>
+
+  <!-- Shield outline -->
+  <path d="M60 22C60 22 34 30 34 30V58C34 76 46 90 60 96C74 90 86 76 86 58V30C86 30 60 22 60 22Z"
+        fill="rgba(255,255,255,0.08)" stroke="#F5F3FF" stroke-width="3.5" stroke-linejoin="round"/>
+
+  <!-- Review document -->
+  <rect x="46" y="40" width="28" height="34" rx="5" fill="#F5F3FF"/>
+  <path d="M52 50H68" stroke="#7C3AED" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M52 57H68" stroke="#A78BFA" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M52 64H62" stroke="#C4B5FD" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Magnifier / detection lens -->
+  <circle cx="72" cy="68" r="12" fill="none" stroke="#34D399" stroke-width="3.5"/>
+  <path d="M81 77L90 86" stroke="#34D399" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Authenticity check inside lens -->
+  <path d="M66.5 68.5L70 72L78 63.5" stroke="#34D399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <h2>Similar Products</h2>
+  <p>Discover alternative products based on your scan history and marketplace search.</p>
+</div>
+
+{% if seed %}
+<div class="card card-p" style="margin-bottom: 16px;">
+  <div style="display: flex; gap: 16px; align-items: flex-start;">
+    {% if seed.image_url %}
+      <img src="{{ seed.image_url }}" alt="{{ seed.product_name }}" style="width:80px; height:80px; object-fit:cover; border-radius:12px; flex-shrink:0;">
+    {% else %}
+      <div class="image-fallback" style="width:80px; height:80px; border-radius:12px; flex-shrink:0; display:flex; align-items:center; justify-content:center;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:32px; height:32px;">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <path d="M21 15l-5-5L5 21"></path>
+        </svg>
+      </div>
+    {% endif %}
+    <div style="flex:1;">
+      <h3 style="margin:0 0 4px;">{{ seed.product_name or seed.url }}</h3>
+      <p class="muted" style="font-size:0.875rem; margin:0 0 8px;">{{ seed.platform }} · Risk score: {{ seed.risk_score }}%</p>
+      <div class="stat-row">
+        <div class="stat-mini">
+          <div class="stat-mini-val" style="color:var(--danger);">{{ seed.fake_count }}</div>
+          <div class="stat-mini-label">Fake</div>
+        </div>
+        <div class="stat-mini">
+          <div class="stat-mini-val" style="color:var(--success);">{{ seed.real_count }}</div>
+          <div class="stat-mini-label">Real</div>
+        </div>
+        <div class="stat-mini">
+          <div class="stat-mini-val">{{ seed.total_reviews }}</div>
+          <div class="stat-mini-label">Total</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if similar_products %}
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
+  {% for item in similar_products %}
+  <div class="card card-p" style="display: flex; flex-direction: column; height: 100%;">
+    {% if item.image_url %}
+      <img src="{{ item.image_url }}" alt="{{ item.title }}" style="width:100%; height:140px; object-fit:cover; border-radius:12px; margin-bottom:12px;">
+    {% else %}
+      <div class="image-fallback" style="height:140px; border-radius:12px; margin-bottom:12px; display:flex; align-items:center; justify-content:center;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:40px; height:40px;">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <path d="M21 15l-5-5L5 21"></path>
+        </svg>
+      </div>
+    {% endif %}
+    {% if item.badge %}
+      <span class="badge badge-info" style="font-size:0.7rem; align-self: flex-start; margin-bottom:8px;">{{ item.badge }}</span>
+    {% endif %}
+    <h4 style="margin:0 0 4px;">{{ item.title }}</h4>
+    <p class="muted" style="font-size:0.875rem; margin:0 0 8px;">{{ item.subtitle }}</p>
+    <p style="font-size:0.8rem; color:var(--text-2); margin:0 0 12px; flex:1;">{{ item.reason }}</p>
+    {% if item.url %}
+      <a href="{{ item.url }}" target="_blank" class="btn-primary" style="display:inline-block; text-align:center; text-decoration:none; padding:8px 16px; border-radius:8px; font-size:0.875rem;">
+        {% if item.kind == 'search' %}Search on {{ seed.platform or 'Marketplace' }}{% else %}View Report{% endif %}
+      </a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card card-p" style="display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:200px;">
+  <div class="empty-icon">
+    <svg viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/></svg>
+  </div>
+  <p class="muted">No similar products found. Scan more products to get recommendations.</p>
+</div>
+{% endif %}
+
+{% if reports %}
+<div class="card card-p" style="margin-top:16px;">
+  <h3 style="margin:0 0 12px;">Change reference product</h3>
+  <select id="seed-select" style="width:100%; padding:12px; border-radius:12px; background:var(--bg-subtle); border:1px solid var(--border); color:var(--text-1); font-family:inherit;">
+    {% for report in reports %}
+    <option value="{{ report.id }}" {% if seed and seed.id == report.id %}selected{% endif %}>{{ report.product_name or report.url }} ({{ report.platform }})</option>
+    {% endfor %}
+  </select>
+  <button id="update-seed" class="btn-primary" style="margin-top:12px; width:100%;">Update recommendations</button>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('update-seed').addEventListener('click', function() {
+  const seedId = document.getElementById('seed-select').value;
+  window.location.href = `/similar-products?seed=${seedId}`;
+});
+</script>
+{% endblock %}

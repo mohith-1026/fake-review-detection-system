@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="card card-p" style="text-align: center; padding: 40px 20px; max-width: 500px; margin: 40px auto;">
+  <div style="font-size: 4rem; font-weight: bold; color: var(--danger); margin-bottom: 16px;">500</div>
+  <h2 style="margin: 0 0 12px;">Server Error</h2>
+  <p class="muted" style="margin-bottom: 24px;">Something went wrong on our end. Please try again later.</p>
+  <a href="{{ url_for('dashboard') if is_logged_in else url_for('index') }}" class="btn-primary" style="display: inline-block; text-decoration: none;">
+    {{ 'Go to Dashboard' if is_logged_in else 'Go to Home' }}
+  </a>
+</div>
+
+{% endblock %}

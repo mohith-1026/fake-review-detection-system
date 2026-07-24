@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <h2>Platform analytics</h2>
+  <p>Comparative review authenticity signals across major e-commerce platforms.</p>
+</div>
+
+{% set platforms = [
+  {'name': 'Amazon',   'fake': 18, 'real': 30, 'color': 'badge-warn',    'total': 48},
+  {'name': 'Flipkart', 'fake': 14, 'real': 24, 'color': 'badge-accent',  'total': 38},
+  {'name': 'Myntra',   'fake': 10, 'real': 22, 'color': 'badge-danger',  'total': 32},
+  {'name': 'eBay',     'fake': 8,  'real': 18, 'color': 'badge-success', 'total': 26}
+] %}
+
+{% set total_fake  = platforms|sum(attribute='fake') %}
+{% set total_real  = platforms|sum(attribute='real') %}
+{% set total_all   = platforms|sum(attribute='total') %}
+{% set risk_avg    = ((total_fake / total_all) * 100)|round(1) %}
+
+<!-- ── Overview stats ─────────────────────────────── -->
+<div class="stat-row" style="margin-bottom:20px;">
+  <div class="stat-mini">
+    <div class="stat-mini-val" style="color:var(--danger);">{{ total_fake }}</div>
+    <div class="stat-mini-label">Total Fake</div>
+  </div>
+  <div class="stat-mini">
+    <div class="stat-mini-val" style="color:var(--success);">{{ total_real }}</div>
+    <div class="stat-mini-label">Total Real</div>
+  </div>
+  <div class="stat-mini">
+    <div class="stat-mini-val">{{ risk_avg }}%</div>
+    <div class="stat-mini-label">Avg Risk</div>
+  </div>
+</div>
+
+<!-- ── Charts grid ───────────────────────────────── -->
+<div class="analytics-grid">
+
+  <!-- Chart 1: Fake reviews by platform -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <h3>Fake review volume by platform</h3>
+      <p>Number of suspected inauthentic reviews detected per platform</p>
+    </div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot legend-dot-fake"></div> Fake reviews</div>
+    </div>
+    <div class="bar-section">
+      {% for p in platforms %}
+
+      <div class="bar-row">
+        <div class="bar-label">
+          <span class="badge {{ p.color }}" style="font-size:.7rem; padding:2px 7px;">{{ p.name }}</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill bar-fill-fake" style="width: {{ (p.fake / 18 * 100)|round }}%;"></div>
+        </div>
+        <div class="bar-value" style="color:var(--danger);">{{ p.fake }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Chart 2: Real reviews by platform -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <h3>Real review volume by platform</h3>
+      <p>Number of verified authentic reviews detected per platform</p>
+    </div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot legend-dot-real"></div> Real reviews</div>
+    </div>
+    <div class="bar-section">
+      {% for p in platforms %}
+      <div class="bar-row">
+        <div class="bar-label">
+          <span class="badge {{ p.color }}" style="font-size:.7rem; padding:2px 7px;">{{ p.name }}</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill bar-fill-real" style="width: {{ (p.real / 30 * 100)|round }}%;"></div>
+        </div>
+        <div class="bar-value" style="color:var(--success);">{{ p.real }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Chart 3: Dual-bar fake vs real per platform -->
+  <div class="chart-card" style="grid-column: 1 / -1;">
+    <div class="chart-header">
+      <h3>Fake vs. real comparison — all platforms</h3>
+      <p>Side-by-side breakdown of review authenticity across platforms</p>
+    </div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot legend-dot-fake"></div> Fake</div>
+      <div class="legend-item"><div class="legend-dot legend-dot-real"></div> Real</div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2,1fr); gap: 20px;">
+      {% for p in platforms %}
+      {% set max_val = [p.fake, p.real]|max %}
+      <div class="bar-dual-row">
+        <div class="bar-dual-label">
+          <span class="badge {{ p.color }}" style="font-size:.72rem; padding:2px 8px;">{{ p.name }}</span>
+          <span class="muted" style="font-size:.75rem;">{{ p.total }} total</span>
+        </div>
+        <div class="bar-dual-group">
+          <div class="bar-dual-track">
+            <span class="bar-dual-type" style="color:var(--danger);">Fake</span>
+            <div class="bar-dual-bar">
+              <div class="bar-dual-fill bar-fill-fake" style="width:{{ (p.fake / p.total * 100)|round }}%;"></div>
+            </div>
+            <span class="bar-dual-val" style="color:var(--danger);">{{ p.fake }}</span>
+          </div>
+          <div class="bar-dual-track">
+            <span class="bar-dual-type" style="color:var(--success);">Real</span>
+            <div class="bar-dual-bar">
+              <div class="bar-dual-fill bar-fill-real" style="width:{{ (p.real / p.total * 100)|round }}%;"></div>
+            </div>
+            <span class="bar-dual-val" style="color:var(--success);">{{ p.real }}</span>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Chart 4: Overall risk score per platform -->
+  <div class="chart-card" style="grid-column: 1 / -1;">
+    <div class="chart-header">
+      <h3>Risk score by platform</h3>
+      <p>Percentage of reviews classified as fake — higher means more suspicious</p>
+    </div>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot legend-dot-accent"></div> Risk % (fake / total)</div>
+    </div>
+    <div class="bar-section">
+      {% for p in platforms %}
+      {% set risk = (p.fake / p.total * 100)|round(1) %}
+      <div class="bar-row" style="grid-template-columns: 80px 1fr 52px;">
+        <div class="bar-label">{{ p.name }}</div>
+        <div class="bar-track">
+          <div class="bar-fill bar-fill-{% if risk >= 50 %}fake{% elif risk >= 35 %}accent{% else %}real{% endif %}"
+               style="width: {{ risk }}%;"></div>
+        </div>
+        <div class="bar-value">{{ risk }}%</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

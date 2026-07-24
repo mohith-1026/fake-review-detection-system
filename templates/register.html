@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Create your Fake Review Detection account." />
+    <title>Create account — Fake Review Detection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body>
+    <div class="auth-bg">
+      <div class="auth-card">
+
+        <!-- Logo -->
+        <div class="auth-logo">
+          <img src="{{ url_for('static', filename='logo.svg') }}" alt="Fake Review Detection" class="auth-logo-img" />
+          <div>
+            <div class="auth-logo-text">Fake Review Detection</div>
+            <div class="auth-logo-sub">AI Authenticity Suite</div>
+          </div>
+        </div>
+
+        <h1 class="auth-heading">Create your account</h1>
+        <p class="auth-sub">Start detecting fake reviews in seconds.</p>
+
+        <!-- Error -->
+        {% if error %}
+        <div class="auth-error">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          {{ error }}
+        </div>
+        {% endif %}
+
+        <form id="register-form" action="{{ url_for('register') }}" method="post" novalidate>
+
+          <!-- Username -->
+          <div class="field">
+            <input type="text" name="username" id="reg-username"
+                   placeholder="username" required autocomplete="username" />
+            <label for="reg-username">Choose a username</label>
+            <div class="field-error" id="err-reg-username" style="display:none">Please choose a username.</div>
+          </div>
+
+          <!-- Password -->
+          <div class="field">
+            <input type="password" name="password" id="reg-password"
+                   placeholder="password" required autocomplete="new-password" />
+            <label for="reg-password">Create a password</label>
+            <div class="field-error" id="err-reg-password" style="display:none">Please choose a password (min 6 chars).</div>
+          </div>
+
+          <!-- Submit -->
+          <button type="submit" class="btn-primary" id="register-btn">
+            <span id="reg-btn-text">Create account</span>
+          </button>
+        </form>
+
+        <p class="auth-footer-text">
+          Already have an account? <a href="{{ url_for('login') }}">Sign in</a>
+        </p>
+      </div>
+    </div>
+
+    <script>
+      const form    = document.getElementById('register-form');
+      const btn     = document.getElementById('register-btn');
+      const btnText = document.getElementById('reg-btn-text');
+      const uInput  = document.getElementById('reg-username');
+      const pInput  = document.getElementById('reg-password');
+      const errU    = document.getElementById('err-reg-username');
+      const errP    = document.getElementById('err-reg-password');
+
+      function validate() {
+        let ok = true;
+        if (!uInput.value.trim()) {
+          uInput.classList.add('error'); errU.style.display = 'block'; ok = false;
+        } else {
+          uInput.classList.remove('error'); errU.style.display = 'none';
+        }
+        if (pInput.value.length < 6) {
+          pInput.classList.add('error'); errP.style.display = 'block'; ok = false;
+        } else {
+          pInput.classList.remove('error'); errP.style.display = 'none';
+        }
+        return ok;
+      }
+
+      form.addEventListener('submit', e => {
+        if (!validate()) { e.preventDefault(); return; }
+        btn.disabled = true;
+        btnText.innerHTML = '<span class="btn-spinner"></span> Creating account…';
+      });
+
+      [uInput, pInput].forEach(el => el.addEventListener('input', () => {
+        el.classList.remove('error');
+      }));
+    </script>
+  </body>
+</html>

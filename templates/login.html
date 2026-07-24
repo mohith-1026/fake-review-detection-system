@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Sign in to Fake Review Detection — AI-powered fake review analysis." />
+    <title>Sign in — Fake Review Detection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body>
+    <div class="auth-bg">
+      <div class="auth-card">
+
+        <!-- Logo -->
+        <div class="auth-logo">
+          <img src="{{ url_for('static', filename='logo.svg') }}" alt="Fake Review Detection" class="auth-logo-img" />
+          <div>
+            <div class="auth-logo-text">Fake Review Detection</div>
+            <div class="auth-logo-sub">AI Authenticity Suite</div>
+          </div>
+        </div>
+
+        <h1 class="auth-heading">Welcome back</h1>
+        <p class="auth-sub">Sign in to scan product reviews for authenticity signals.</p>
+
+        <!-- Error -->
+        {% if error %}
+        <div class="auth-error" id="auth-error-msg">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          {{ error }}
+        </div>
+        {% endif %}
+
+        <form id="login-form" action="{{ url_for('login') }}" method="post" novalidate>
+
+          <!-- Username -->
+          <div class="field" id="field-username">
+            <input type="text" name="username" id="username"
+                   placeholder="username" required autocomplete="username" />
+            <label for="username">Username</label>
+            <div class="field-error" id="err-username" style="display:none">Please enter your username.</div>
+          </div>
+
+          <!-- Password -->
+          <div class="field" id="field-password">
+            <input type="password" name="password" id="password"
+                   placeholder="password" required autocomplete="current-password" />
+            <label for="password">Password</label>
+            <div class="field-error" id="err-password" style="display:none">Please enter your password.</div>
+          </div>
+
+          <!-- Submit -->
+          <button type="submit" class="btn-primary" id="login-btn">
+            <span id="btn-text">Continue</span>
+          </button>
+        </form>
+
+        <p class="auth-footer-text">
+          New to Fake Review Detection? <a href="{{ url_for('register') }}">Create an account</a>
+        </p>
+      </div>
+    </div>
+
+    <script>
+      const form     = document.getElementById('login-form');
+      const btn      = document.getElementById('login-btn');
+      const btnText  = document.getElementById('btn-text');
+      const uInput   = document.getElementById('username');
+      const pInput   = document.getElementById('password');
+      const errU     = document.getElementById('err-username');
+      const errP     = document.getElementById('err-password');
+
+      function validate() {
+        let ok = true;
+        if (!uInput.value.trim()) {
+          uInput.classList.add('error'); errU.style.display = 'block'; ok = false;
+        } else {
+          uInput.classList.remove('error'); errU.style.display = 'none';
+        }
+        if (!pInput.value) {
+          pInput.classList.add('error'); errP.style.display = 'block'; ok = false;
+        } else {
+          pInput.classList.remove('error'); errP.style.display = 'none';
+        }
+        return ok;
+      }
+
+      form.addEventListener('submit', e => {
+        if (!validate()) { e.preventDefault(); return; }
+        btn.disabled = true;
+        btnText.innerHTML = '<span class="btn-spinner"></span> Signing in…';
+      });
+
+      [uInput, pInput].forEach(el => el.addEventListener('input', () => {
+        el.classList.remove('error');
+      }));
+    </script>
+  </body>
+</html>
