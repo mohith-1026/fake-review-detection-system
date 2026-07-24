@@ -7,7 +7,8 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote_plus
-
+import requests
+from bs4 import BeautifulSoup
 from flask import Flask, Response, g, jsonify, redirect, render_template, request, session, url_for
 from flask_socketio import SocketIO, join_room
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -167,6 +168,85 @@ def platform_search_url(platform: str, query: str) -> str:
     return f"https://www.google.com/search?q={quote_plus(query)}"
 
 
+def fetch_marketplace_products(platform: str, query: str, limit: int = 3) -> list[dict]:
+    products = []
+
+    try:
+        if platform != "Amazon":
+            return products
+
+        search_url = f"https://www.amazon.in/s?k={quote_plus(query)}"
+
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/122.0 Safari/537.36"
+            ),
+            "Accept-Language": "en-IN,en-US;q=0.9,en;q=0.8",
+        }
+
+        response = requests.get(
+            search_url,
+            headers=headers,
+            timeout=10,
+        )
+        response.raise_for_status()
+
+        soup = BeautifulSoup(response.text, "html.parser")
+
+        for card in soup.select("div[data-component-type='s-search-result']"):
+            asin = card.get("data-asin", "").strip()
+
+            title_tag = card.select_one("h2 span")
+            image_tag = card.select_one("img.s-image")
+            link_tag = card.select_one("h2 a")
+
+            if not asin or not title_tag or not image_tag:
+                continue
+
+            title = title_tag.get_text(" ", strip=True)
+            image_url = image_tag.get("src", "")
+
+            if link_tag and link_tag.get("href"):
+                href = link_tag.get("href")
+
+                if href.startswith("http"):
+                    product_url = href
+                else:
+                    product_url = requests.compat.urljoin(
+                        "https://www.amazon.in",
+                        href,
+                    )
+            else:
+                product_url = f"https://www.amazon.in/dp/{asin}"
+
+            if not title or not image_url:
+                continue
+
+            products.append({
+                "kind": "marketplace",
+                "title": title,
+                "subtitle": "Amazon product",
+                "reason": "Similar product found on Amazon.",
+                "url": product_url,
+                "image_url": image_url,
+                "badge": "Suggested",
+                "score": 0,
+            })
+
+            if len(products) >= limit:
+                break
+
+    except Exception as exc:
+        print(f"Similar product fetch failed: {exc}")
+
+    return products
+
+
+
+
+
 def build_similar_products(seed: dict | None, reports: list[dict]) -> list[dict]:
     if not seed:
         return []
@@ -175,32 +255,58 @@ def build_similar_products(seed: dict | None, reports: list[dict]) -> list[dict]
     platform = seed.get("platform") or "Marketplace"
     tokens = product_keywords(title)
     category = infer_category(title)
-    brand = next((part for part in re.findall(r"[A-Za-z0-9]+", title) if len(part) > 2), "Brand")
+
+    brand = next(
+        (
+            part
+            for part in re.findall(r"[A-Za-z0-9]+", title)
+            if len(part) > 2
+        ),
+        "Brand",
+    )
 
     suggestions: list[dict] = []
     seen_keys: set[str] = set()
 
+    # Products already present in scan history
     for report in reports:
         if report.get("id") == seed.get("id"):
             continue
-        candidate_title = report.get("product_name") or report.get("url") or ""
+
+        candidate_title = (
+            report.get("product_name")
+            or report.get("url")
+            or ""
+        )
+
         candidate_tokens = set(product_keywords(candidate_title))
         overlap = len(set(tokens) & candidate_tokens)
+
         score = overlap
+
         if report.get("platform") == platform:
             score += 2
+
         if category != "product" and category in candidate_title.lower():
             score += 2
+
         if score <= 0:
             continue
+
         key = f"history:{report.get('id')}"
+
         if key in seen_keys:
             continue
+
         seen_keys.add(key)
+
         suggestions.append({
             "kind": "history",
             "title": candidate_title,
-            "subtitle": f"{report.get('platform') or 'Unknown'} · risk {report.get('risk_score') if report.get('risk_score') is not None else 'n/a'}%",
+            "subtitle": (
+                f"{report.get('platform') or 'Unknown'} · "
+                f"risk {report.get('risk_score') if report.get('risk_score') is not None else 'n/a'}%"
+            ),
             "reason": "Found in your scan history with matching keywords and platform.",
             "url": report.get("url"),
             "image_url": report.get("image_url") or "",
@@ -208,38 +314,98 @@ def build_similar_products(seed: dict | None, reports: list[dict]) -> list[dict]
             "score": score,
         })
 
-    suggestions.sort(key=lambda item: item.get("score", 0), reverse=True)
+    suggestions.sort(
+        key=lambda item: item.get("score", 0),
+        reverse=True,
+    )
+
     suggestions = suggestions[:3]
 
+    # Build marketplace search queries
     queries: list[tuple[str, str]] = []
-    descriptors = [token for token in tokens if token not in {brand.lower(), category.lower()}][:3]
-    if category != "product":
-        queries.append((f"{brand} {category}", "Same brand and category."))
-        if descriptors:
-            queries.append((f"{brand} {category} {' '.join(descriptors[:2])}", "Closest match by product keywords."))
-            queries.append((f"{category} {' '.join(descriptors[:2])}", "Alternative options in the same category."))
-        else:
-            queries.append((f"{category} best sellers", "Marketplace alternatives in the same category."))
-    else:
-        queries.append((title, "Closest marketplace search based on the analyzed title."))
-        if descriptors:
-            queries.append((" ".join(descriptors[:3]), "Keyword-based alternatives."))
 
+    descriptors = [
+        token
+        for token in tokens
+        if token not in {brand.lower(), category.lower()}
+    ][:3]
+
+    if category != "product":
+        queries.append((
+            f"{brand} {category}",
+            "Same brand and category.",
+        ))
+
+        if descriptors:
+            queries.append((
+                f"{brand} {category} {' '.join(descriptors[:2])}",
+                "Closest match by product keywords.",
+            ))
+
+            queries.append((
+                f"{category} {' '.join(descriptors[:2])}",
+                "Alternative options in the same category.",
+            ))
+        else:
+            queries.append((
+                f"{category} best sellers",
+                "Marketplace alternatives in the same category.",
+            ))
+
+    else:
+        queries.append((
+            title,
+            "Closest marketplace search based on the analyzed title.",
+        ))
+
+        if descriptors:
+            queries.append((
+                " ".join(descriptors[:3]),
+                "Keyword-based alternatives.",
+            ))
+
+    # Fetch real marketplace products
     for query, reason in queries:
         key = f"search:{query.lower()}"
+
         if key in seen_keys:
             continue
+
         seen_keys.add(key)
-        suggestions.append({
-            "kind": "search",
-            "title": query.title(),
-            "subtitle": f"{platform} search shortcut",
-            "reason": reason,
-            "url": platform_search_url(platform, query),
-            "image_url": "",
-            "badge": "Suggested",
-            "score": 0,
-        })
+
+        marketplace_products = fetch_marketplace_products(
+            platform,
+            query,
+            limit=3,
+        )
+
+        if marketplace_products:
+            for product in marketplace_products:
+                product["reason"] = reason
+
+                product_key = (
+                    product.get("url")
+                    or product.get("title")
+                )
+
+                if product_key in seen_keys:
+                    continue
+
+                seen_keys.add(product_key)
+                suggestions.append(product)
+
+        else:
+            # Fallback if Amazon search cannot be fetched
+            suggestions.append({
+                "kind": "search",
+                "title": query.title(),
+                "subtitle": f"{platform} search shortcut",
+                "reason": reason,
+                "url": platform_search_url(platform, query),
+                "image_url": "",
+                "badge": "Suggested",
+                "score": 0,
+            })
 
     return suggestions[:6]
 

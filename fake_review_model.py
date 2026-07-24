@@ -175,6 +175,25 @@ def load_model() -> Dict[str, object]:
     return train_model()
 
 
+def score_review(review: str, model_bundle: Dict[str, object]) -> Dict[str, float]:
+    model = model_bundle["model"]
+
+    probabilities = model.predict_proba([review])[0]
+
+    classes = list(model.classes_)
+
+    fake_index = classes.index(1)
+    real_index = classes.index(0)
+
+    prob_fake = float(probabilities[fake_index])
+    prob_real = float(probabilities[real_index])
+
+    return {
+        "prob_fake": prob_fake,
+        "prob_real": prob_real,
+    }
+
+
 
 
 
@@ -404,75 +423,150 @@ def _extract_by_selectors(soup: BeautifulSoup, selectors: List[str]) -> List[str
 
 
 
-def _extract_generic_reviews(soup: BeautifulSoup) -> List[str]:
+def extract_product_metadata(
+    url: str,
+    html: str,
+    soup: BeautifulSoup
+) -> Dict[str, str]:
 
-    review_candidates: List[str] = []
+    # -------------------------
+    # Extract product title
+    # -------------------------
+    title = ""
 
-    class_patterns = [
+    for selector in [
+        lambda s: s.find("meta", attrs={"property": "og:title"}),
+        lambda s: s.find("meta", attrs={"name": "twitter:title"}),
+        lambda s: s.find("h1"),
+        lambda s: s.find("h2"),
+        lambda s: s.find("title"),
+    ]:
+        tag = selector(soup)
 
-        re.compile(r"review", re.I),
-
-        re.compile(r"testimonial", re.I),
-
-        re.compile(r"comment", re.I),
-
-    ]
-
-    for pattern in class_patterns:
-
-        for node in soup.find_all(["div", "p", "span", "li"], class_=pattern):
-
-            text = clean_text(node.get_text(" ", strip=True))
+        if tag is not None:
+            text = clean_text(
+                tag.get("content") or tag.get_text(" ", strip=True)
+            )
 
             if text:
+                title = text
+                break
 
-                review_candidates.append(text)
+    if not title:
+        title = "Product"
 
+    # -------------------------
+    # Detect marketplace
+    # -------------------------
+    platform = "Unknown platform"
+    lowered = url.lower()
 
+    if "amazon" in lowered:
+        platform = "Amazon"
+    elif "flipkart" in lowered:
+        platform = "Flipkart"
+    elif "myntra" in lowered:
+        platform = "Myntra"
+    elif "ebay" in lowered:
+        platform = "eBay"
+    elif "shopify" in lowered:
+        platform = "Shopify"
 
-    body_text = clean_text(soup.get_text(" ", strip=True))
+    # -------------------------
+    # Extract product image
+    # -------------------------
+    image_url = ""
 
-    if body_text:
+    # Amazon-specific extraction
+    if "amazon." in lowered:
+        amazon_img = (
+            soup.find("img", id="landingImage")
+            or soup.find("img", attrs={"data-old-hires": True})
+            or soup.select_one("#imgTagWrapperId img")
+        )
 
-        for sentence in re.split(r"(?<=[.!?])\s+", body_text):
+        if amazon_img is not None:
 
-            if _looks_like_review(sentence):
+            # Highest-resolution Amazon image
+            image_url = amazon_img.get("data-old-hires") or ""
 
-                review_candidates.append(sentence)
+            # Amazon dynamic image JSON
+            if not image_url:
+                dynamic_images = amazon_img.get("data-a-dynamic-image")
 
-            if len(review_candidates) >= 30:
+                if dynamic_images:
+                    try:
+                        import json
+
+                        images = json.loads(dynamic_images)
+
+                        if images:
+                            image_url = next(iter(images.keys()))
+
+                    except (json.JSONDecodeError, TypeError, ValueError):
+                        pass
+
+            # Standard image fallback
+            if not image_url:
+                image_url = (
+                    amazon_img.get("src")
+                    or amazon_img.get("data-src")
+                    or ""
+                )
+
+    # -------------------------
+    # Generic image fallback
+    # -------------------------
+    if not image_url:
+
+        for selector in [
+            lambda s: s.find(
+                "meta",
+                attrs={"property": "og:image"}
+            ),
+            lambda s: s.find(
+                "meta",
+                attrs={"name": "twitter:image"}
+            ),
+            lambda s: s.find(
+                "meta",
+                attrs={"itemprop": "image"}
+            ),
+            lambda s: s.find("img"),
+        ]:
+
+            tag = selector(soup)
+
+            if tag is None:
+                continue
+
+            src = (
+                tag.get("content")
+                or tag.get("src")
+                or tag.get("data-src")
+                or ""
+            )
+
+            if src and not src.startswith("data:"):
+
+                if src.startswith("http"):
+                    image_url = src
+                else:
+                    image_url = requests.compat.urljoin(
+                        url,
+                        src
+                    )
 
                 break
 
-    return _dedupe_reviews(review_candidates)
-
-
-
-
-
-def score_review(review: str, model: Dict[str, object]) -> Dict[str, float]:
-
-    pipeline = model["model"]
-
-    if hasattr(pipeline, "predict_proba"):
-
-        prob = pipeline.predict_proba([review])[0]
-
-        prob_fake = float(prob[1])
-
-        prob_real = float(prob[0])
-
-    else:
-
-        # Fallback for uncalibrated LinearSVC pickles
-
-        decision = float(pipeline.decision_function([review])[0])
-
-        prob_fake = 1.0 / (1.0 + math.exp(-decision))
-
-        prob_real = 1.0 - prob_fake
-
-    return {"prob_real": prob_real, "prob_fake": prob_fake}
+    # -------------------------
+    # Return metadata
+    # -------------------------
+    return {
+        "product_name": title[:120],
+        "platform": platform,
+        "image_url": image_url,
+    }
 
 
 
@@ -535,55 +629,67 @@ def extract_product_metadata(url: str, html: str, soup: BeautifulSoup) -> Dict[s
         platform = "eBay"
 
     elif "shopify" in lowered:
-
         platform = "Shopify"
 
-
-
+    # Initialize product image
     image_url = ""
 
-    for selector in [
+    # Amazon-specific image extraction
+    if "amazon" in lowered:
+        amazon_img = (
+            soup.find("img", id="landingImage")
+            or soup.select_one("#imgTagWrapperId img")
+        )
 
-        lambda s: s.find("meta", attrs={"property": "og:image"}),
+        if amazon_img is not None:
+            image_url = amazon_img.get("data-old-hires") or ""
 
-        lambda s: s.find("meta", attrs={"name": "twitter:image"}),
+            if not image_url:
+                dynamic_images = amazon_img.get("data-a-dynamic-image")
 
-        lambda s: s.find("meta", attrs={"itemprop": "image"}),
+                if dynamic_images:
+                    try:
+                        import json
+                        images = json.loads(dynamic_images)
 
-        lambda s: s.find("img"),
+                        if images:
+                            image_url = next(iter(images.keys()))
+                    except (json.JSONDecodeError, TypeError, ValueError):
+                        pass
 
-    ]:
+            if not image_url:
+                image_url = (
+                    amazon_img.get("src")
+                    or amazon_img.get("data-src")
+                    or ""
+                )
 
-        tag = selector(soup)
+    # Generic fallback
+    if not image_url:
+        for selector in [
+            lambda s: s.find("meta", attrs={"property": "og:image"}),
+            lambda s: s.find("meta", attrs={"name": "twitter:image"}),
+            lambda s: s.find("meta", attrs={"itemprop": "image"}),
+            lambda s: s.find("img"),
+        ]:
+            tag = selector(soup)
 
-        if tag is None:
+            if tag is None:
+                continue
 
-            continue
+            src = tag.get("content") or tag.get("src") or tag.get("data-src") or ""
 
-        src = tag.get("content") or tag.get("src") or tag.get("data-src") or ""
-
-        if src and not src.startswith("data:"):
-
-            if src.startswith("http"):
-
-                image_url = src
-
-            else:
-
-                image_url = requests.compat.urljoin(url, src)
-
-            break
-
-
+            if src and not src.startswith("data:"):
+                if src.startswith("http"):
+                    image_url = src
+                else:
+                    image_url = requests.compat.urljoin(url, src)
+                break
 
     return {
-
         "product_name": title[:120],
-
         "platform": platform,
-
         "image_url": image_url,
-
     }
 
 
@@ -726,7 +832,33 @@ def extract_reviews(url: str, html: str = "") -> List[str]:
 
 
 
-    return _extract_generic_reviews(soup)
+        # Generic fallback for any marketplace
+    generic_reviews = _extract_by_selectors(
+        soup,
+        [
+            "[data-hook='review-body']",
+            "[data-hook='review-collapsed']",
+            ".review-text",
+            ".reviewText",
+            ".review-content",
+            ".review-body",
+            "[class*='review-text']",
+            "[class*='reviewText']",
+            "[class*='review-content']",
+            "[class*='review-body']",
+        ],
+    )
+
+    if generic_reviews:
+        return generic_reviews
+
+    # Last fallback: JSON-LD structured review data
+    json_reviews = _extract_json_ld_reviews(soup)
+
+    if json_reviews:
+        return json_reviews
+
+    return []
 
 
 
